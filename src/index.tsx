@@ -17,14 +17,16 @@ import * as serviceWorker from 'src/serviceWorker';
 import { ServerUrlProvider } from './contexts/ServerContext';
 import { UserProvider } from './contexts/UserContext';
 
-const backendBaseUrl = process.env.REACT_APP_BACKEND_URL || 'http://localhost:58000';
+import { getBackendBaseUrl } from 'src/utils/backendUrl';
+
+const backendBaseUrl = getBackendBaseUrl();
 const graphqlEndpointPath = process.env.REACT_APP_GRAPHQL_ENDPOINT || '/money/graphql';
 const graphqlUri = `${backendBaseUrl}${graphqlEndpointPath}`;
 
 function redirectToLogin() {
   if (typeof window === 'undefined') return;
-  const next = encodeURIComponent(window.location.pathname + window.location.search);
-  window.location.assign(`${backendBaseUrl}/accounts/login/?next=${next}`);
+  // Hard redirect 대신 이벤트를 dispatch → App.tsx가 로그인 페이지를 표시
+  window.dispatchEvent(new CustomEvent('auth:required'));
 }
 
 const httpLink = createHttpLink({
