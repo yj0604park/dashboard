@@ -1,11 +1,13 @@
-import { ChangeEvent, useState } from 'react';
+import { ChangeEvent, MouseEvent, useState } from 'react';
 import { format } from 'date-fns';
 import NumberHelper from 'src/functions/NumberHelper';
 import {
+  Alert,
   Tooltip,
   Divider,
   Card,
   Checkbox,
+  CircularProgress,
   IconButton,
   Table,
   TableBody,
@@ -29,113 +31,126 @@ import { Link } from 'react-router-dom';
 import Label from 'src/components/Label';
 import EditTwoToneIcon from '@mui/icons-material/EditTwoTone';
 import DeleteTwoToneIcon from '@mui/icons-material/DeleteTwoTone';
-import { GetAccountNodeQueryQuery, useGetAccountTypeQueryQuery } from 'src/__generated__/graphql';
+import {
+  GetAccountNodeQueryQuery,
+  useGetAccountTypeQueryQuery
+} from 'src/__generated__/graphql';
 
 interface RecentOrdersTableProps {
   className?: string;
   accountList: GetAccountNodeQueryQuery['accountRelay'];
 }
 
+interface StatusOption {
+  id: string;
+  name: string;
+}
+
+interface StatusEntry {
+  text: string;
+  color: 'error' | 'success' | 'warning' | 'primary' | 'secondary' | 'info' | 'black';
+}
+
+const STATUS_MAP: Record<string, StatusEntry> = {
+  false: { text: 'Inactive', color: 'error' },
+  true: { text: 'Active', color: 'success' }
+};
+
 const getStatusLabel = (accountStatus: boolean): JSX.Element => {
-  const status_map = {
-    false: {
-      text: 'Inactive',
-      color: 'error'
-    },
-    true: {
-      text: 'Active',
-      color: 'success'
-    }
-  };
-
-  const { text, color }: any = status_map[accountStatus.toString()];
-
-  return <Label color={color}>{text}</Label>;
+  const entry = STATUS_MAP[String(accountStatus)];
+  return <Label color={entry.color}>{entry.text}</Label>;
 };
 
-const applyPagination = (
-  accounts: GetAccountNodeQueryQuery['accountRelay'],
-  page: number,
-  limit: number
-) => {
-  return accounts.edges.slice(page * limit, page * limit + limit);
-};
+const DEFAULT_ROWS_PER_PAGE = 25;
 
-const AccountTable = ({ accountList: accountList }: RecentOrdersTableProps) => {
+const AccountTable = ({ accountList }: RecentOrdersTableProps) => {
   const [page, setPage] = useState<number>(0);
-
-  const [filters, setFilters] = useState({
+  const [rowsPerPage, setRowsPerPage] = useState<number>(DEFAULT_ROWS_PER_PAGE);
+  const [filters, setFilters] = useState<{ status: string | null }>({
     status: null
   });
 
   const { loading, error, data } = useGetAccountTypeQueryQuery();
-
-  const handleStatusChange = (e: ChangeEvent<HTMLInputElement>): void => {
-    let value = null;
-
-    if (e.target.value !== 'all') {
-      value = e.target.value;
-    }
-
-    setFilters((prevFilters) => ({
-      ...prevFilters,
-      status: value
-    }));
-  };
-
-  const handlePageChange = (event: any, newPage: number): void => { };
-
-  const handleLimitChange = (event: ChangeEvent<HTMLInputElement>): void => { };
-
   const theme = useTheme();
 
-  if (loading) return <p>Loading...</p>;
+  const handleStatusChange = (e: ChangeEvent<HTMLInputElement>): void => {
+    setFilters((prev) => ({
+      ...prev,
+      status: e.target.value !== 'all' ? e.target.value : null
+    }));
+    setPage(0);
+  };
 
-  // get status options from graphql
-  const statusOptions = data['__type'].enumValues.map((enumValue) => {
-    return {
-      id: enumValue.name,
-      name: enumValue.name
-    };
-  });
-  statusOptions.push({ id: 'all', name: 'All' });
+  const handlePageChange = (_event: MouseEvent | null, newPage: number): void => {
+    setPage(newPage);
+  };
+
+  const handleLimitChange = (event: ChangeEvent<HTMLInputElement>): void => {
+    setRowsPerPage(parseInt(event.target.value, 10));
+    setPage(0);
+  };
+
+  if (loading) {
+    return (
+      <Card>
+        <Box display="flex" justifyContent="center" p={4}>
+          <CircularProgress />
+        </Box>
+      </Card>
+    );
+  }
+
+  if (error) {
+    return (
+      <Card>
+        <Box p={3}>
+          <Alert severity="error">계좌 타입 목록을 불러오지 못했습니다: {error.message}</Alert>
+        </Box>
+      </Card>
+    );
+  }
+
+  const statusOptions: StatusOption[] = [
+    { id: 'all', name: '전체' },
+    ...data['__type'].enumValues.map((e) => ({ id: e.name, name: e.name }))
+  ];
+
+  // 필터 적용
+  const filteredEdges = filters.status
+    ? accountList.edges.filter((e) => e.node.type === filters.status)
+    : accountList.edges;
+
+  // 페이지네이션 적용
+  const pagedEdges = filteredEdges.slice(
+    page * rowsPerPage,
+    page * rowsPerPage + rowsPerPage
+  );
 
   return (
     <Card>
       <CardHeader
         action={
-          <Grid container direction={'row'} spacing={2} width={300}>
-            <Grid item xs={6}>
+          <Grid container direction="row" spacing={2} width={300}>
+            <Grid item xs={12}>
               <FormControl fullWidth variant="outlined">
-                <InputLabel>Account Type</InputLabel>
+                <InputLabel>계좌 타입</InputLabel>
                 <Select
-                  value={filters.status || 'all'}
+                  value={filters.status ?? 'all'}
                   onChange={handleStatusChange}
-                  label="Account Type"
+                  label="계좌 타입"
                   autoWidth
                 >
-                  {statusOptions.map((statusOption) => (
-                    <MenuItem key={statusOption.id} value={statusOption.id}>
-                      {statusOption.name}
+                  {statusOptions.map((opt) => (
+                    <MenuItem key={opt.id} value={opt.id}>
+                      {opt.name}
                     </MenuItem>
                   ))}
                 </Select>
               </FormControl>
             </Grid>
-
-            <Grid item xs={6}>
-              <FormControl fullWidth variant="outlined">
-                <InputLabel>Bank</InputLabel>
-                <Select label="Bank" value={0} autoWidth>
-                  <MenuItem key={0} value={0}>
-                    TODO: BankList
-                  </MenuItem>
-                </Select>
-              </FormControl>
-            </Grid>
           </Grid>
         }
-        title="Account List"
+        title="계좌 목록"
       />
       <Divider />
       <TableContainer>
@@ -145,21 +160,27 @@ const AccountTable = ({ accountList: accountList }: RecentOrdersTableProps) => {
               <TableCell padding="checkbox">
                 <Checkbox color="primary" />
               </TableCell>
-              <TableCell>Name</TableCell>
-              <TableCell>ID</TableCell>
-              <TableCell>Bank</TableCell>
-              <TableCell>Type</TableCell>
-              <TableCell>First Transaction</TableCell>
-              <TableCell>Last Transaction</TableCell>
-              <TableCell align="right">Balance</TableCell>
-              <TableCell align="right">Status</TableCell>
-              <TableCell align="right">Actions</TableCell>
+              <TableCell>이름</TableCell>
+              <TableCell>은행</TableCell>
+              <TableCell>타입</TableCell>
+              <TableCell>첫 거래</TableCell>
+              <TableCell>마지막 거래</TableCell>
+              <TableCell align="right">잔액</TableCell>
+              <TableCell align="right">상태</TableCell>
+              <TableCell align="right">액션</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            {accountList.edges.map((accountNode) => {
-              let account = accountNode.node;
-              return (
+            {pagedEdges.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={9} align="center">
+                  <Typography variant="body2" color="text.secondary" py={3}>
+                    표시할 계좌가 없습니다.
+                  </Typography>
+                </TableCell>
+              </TableRow>
+            ) : (
+              pagedEdges.map(({ node: account }) => (
                 <TableRow hover key={account.id}>
                   <TableCell padding="checkbox">
                     <Checkbox color="primary" />
@@ -180,115 +201,64 @@ const AccountTable = ({ accountList: accountList }: RecentOrdersTableProps) => {
                           accountType: account.type,
                           bankId: account.bank.id,
                           bankName: account.bank.name,
-                          accountCurrecny: account.currency
+                          accountCurrency: account.currency
                         }}
                       >
                         {account.name}
                       </Link>
                     </Typography>
-                    <Typography variant="body2" color="text.secondary" noWrap>
-                      {format(new Date(account.lastUpdate), 'yyyy-MM-dd HH:mm')}
-                    </Typography>
+                    {account.lastUpdate && (
+                      <Typography variant="body2" color="text.secondary" noWrap>
+                        {format(new Date(account.lastUpdate), 'yyyy-MM-dd HH:mm')}
+                      </Typography>
+                    )}
                   </TableCell>
                   <TableCell>
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
-                      {account.id}
-                    </Typography>
-                  </TableCell>
-                  <TableCell>
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
+                    <Typography variant="body1" fontWeight="bold" color="text.primary" noWrap>
                       {account.bank.name}
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
+                    <Typography variant="body1" fontWeight="bold" color="text.primary" noWrap>
                       {account.type}
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
-                      {account.firstTransaction}
+                    <Typography variant="body1" color="text.primary" noWrap>
+                      {account.firstTransaction ?? '-'}
                     </Typography>
                   </TableCell>
                   <TableCell>
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
-                      {account.lastTransaction}
+                    <Typography variant="body1" color="text.primary" noWrap>
+                      {account.lastTransaction ?? '-'}
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
+                    <Typography variant="body1" fontWeight="bold" color="text.primary" noWrap>
                       {NumberHelper.FormatString(account.amount, account.currency)}
                     </Typography>
                   </TableCell>
                   <TableCell align="right">
-                    <Typography
-                      variant="body1"
-                      fontWeight="bold"
-                      color="text.primary"
-                      gutterBottom
-                      noWrap
-                    >
-                      {getStatusLabel(account.isActive)}
-                    </Typography>
+                    {getStatusLabel(account.isActive)}
                   </TableCell>
                   <TableCell align="right">
-                    <Tooltip title="Edit Order" arrow>
+                    <Tooltip title="수정" arrow>
                       <IconButton
                         sx={{
-                          '&:hover': {
-                            background: theme.colors.primary.lighter
-                          },
+                          '&:hover': { background: theme.colors.primary.lighter },
                           color: theme.palette.primary.main
                         }}
-                        color="inherit"
                         size="small"
                       >
                         <EditTwoToneIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title="Delete Order" arrow>
+                    <Tooltip title="삭제" arrow>
                       <IconButton
                         sx={{
                           '&:hover': { background: theme.colors.error.lighter },
                           color: theme.palette.error.main
                         }}
-                        color="inherit"
                         size="small"
                       >
                         <DeleteTwoToneIcon fontSize="small" />
@@ -296,19 +266,21 @@ const AccountTable = ({ accountList: accountList }: RecentOrdersTableProps) => {
                     </Tooltip>
                   </TableCell>
                 </TableRow>
-              );
-            })}
+              ))
+            )}
           </TableBody>
         </Table>
       </TableContainer>
       <Box p={2}>
         <TablePagination
           component="div"
-          count={accountList.edges.length}
+          count={filteredEdges.length}
           page={page}
-          rowsPerPage={25}
+          rowsPerPage={rowsPerPage}
+          rowsPerPageOptions={[10, 25, 50]}
           onPageChange={handlePageChange}
           onRowsPerPageChange={handleLimitChange}
+          labelRowsPerPage="페이지당 행 수"
         />
       </Box>
     </Card>

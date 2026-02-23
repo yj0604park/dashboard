@@ -1,34 +1,59 @@
-import { Card } from '@mui/material';
+import { Alert, Box, CircularProgress, Card, Typography } from '@mui/material';
 import { useQuery } from '@apollo/client';
 import { GetAccountNodeQuery } from 'src/queries/BankQuery';
-import { GetAccountNodeQueryQuery } from 'src/__generated__/graphql';
+import {
+  GetAccountNodeQueryQuery,
+  GetAccountNodeQueryQueryVariables
+} from 'src/__generated__/graphql';
 import AccountTable from './AccountTable';
 
-function AccountList({ bankFilterId }: { bankFilterId: string }) {
-  const variables: any = { After: '' };
-  if (bankFilterId != null) {
-    variables.BankId = String(bankFilterId);
+interface AccountListProps {
+  bankFilterId?: string | null;
+}
+
+function AccountList({ bankFilterId }: AccountListProps) {
+  const variables: GetAccountNodeQueryQueryVariables = {
+    After: '',
+    BankId: bankFilterId != null ? String(bankFilterId) : null,
+    IsActive: { exact: true, inList: null, isNull: null }
+  };
+
+  const { loading, error, data } = useQuery<
+    GetAccountNodeQueryQuery,
+    GetAccountNodeQueryQueryVariables
+  >(GetAccountNodeQuery, { variables });
+
+  if (loading) {
+    return (
+      <Card>
+        <Box display="flex" justifyContent="center" p={4}>
+          <CircularProgress />
+        </Box>
+      </Card>
+    );
   }
 
-  const { loading, error, data } = useQuery<GetAccountNodeQueryQuery>(
-    GetAccountNodeQuery,
-    { variables: { ...variables, IsActive: { exact: true } } }
-  );
-
-  if (loading) return <p>Loading...</p>;
-  if (error)
+  if (error) {
     return (
-      <>
-        <p style={{ color: 'red' }}>Error: {error.message}</p>
-      </>
+      <Box p={3}>
+        <Alert severity="error">계좌 목록을 불러오지 못했습니다: {error.message}</Alert>
+      </Box>
     );
-  return (
-    <>
+  }
+
+  if (!data || data.accountRelay.edges.length === 0) {
+    return (
       <Card>
-        <AccountTable accountList={data.accountRelay} />
+        <Box p={4} textAlign="center">
+          <Typography variant="body1" color="text.secondary">
+            계좌가 없습니다.
+          </Typography>
+        </Box>
       </Card>
-    </>
-  );
+    );
+  }
+
+  return <AccountTable accountList={data.accountRelay} />;
 }
 
 export default AccountList;

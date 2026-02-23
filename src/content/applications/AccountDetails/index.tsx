@@ -6,21 +6,29 @@ import Footer from 'src/components/Footer';
 
 import TransactionList from './TransactionList';
 import { useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AccountState } from 'src/types/internal';
 import { useGetTransactionListQueryQuery } from 'src/__generated__/graphql';
 
 function ApplicationsTransactions() {
-  let { state } = useLocation() as { state: AccountState };
-  const [accountState, setAccountState] = useState<AccountState>();
+  const { state: locationState } = useLocation() as { state: AccountState };
+  const [accountState, setAccountState] = useState<AccountState | undefined>(
+    locationState ?? undefined
+  );
 
-  if (state) {
-    if (!accountState) {
-      setAccountState(state);
+  // useEffect 를 사용해 render 중 setState 호출(무한 루프 위험)을 방지합니다.
+  useEffect(() => {
+    if (locationState && !accountState) {
+      setAccountState(locationState);
     }
-  }
+  }, [locationState]);
 
-  if (!state) {
+  const { loading, error, data, refetch } = useGetTransactionListQueryQuery({
+    variables: { AccountID: String(accountState?.accountId ?? '') },
+    skip: !accountState
+  });
+
+  if (!locationState && !accountState) {
     return (
       <>
         <Helmet>
@@ -28,16 +36,12 @@ function ApplicationsTransactions() {
         </Helmet>
         <PageTitleWrapper>
           <Typography variant="h3" component="h3" gutterBottom>
-            Account not selected
+            계좌를 선택하지 않았습니다. Accounts 페이지에서 계좌를 선택해 주세요.
           </Typography>
         </PageTitleWrapper>
       </>
     );
   }
-
-  const { loading, error, data, refetch } = useGetTransactionListQueryQuery({
-    variables: { AccountID: String(state.accountId) }
-  });
 
   return (
     <>
